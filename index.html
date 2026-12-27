@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Minecraft Panel</title>
+<style>
+:root{color-scheme:dark;--bg:#18211b;--card:#222e26;--line:#3a4a3e;--fg:#eef3e8;--grass:#7ac74f;--dirt:#b9855a}
+*{box-sizing:border-box}body{margin:0 auto;max-width:860px;padding:16px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+section{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--grass);padding:14px;margin:12px 0}
+h1,h2{margin:0 0 10px}h2{font-size:17px}
+button,input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);padding:9px 12px;max-width:100%}
+button{cursor:pointer;border-bottom:3px solid var(--dirt)}label{display:grid;gap:4px;margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bar{height:10px;background:var(--bg);margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--grass)}
+pre{height:300px;overflow:auto;background:#000;padding:8px;font-size:12px;white-space:pre-wrap;word-break:break-all}
+textarea{width:100%;height:260px;font-family:monospace}#files div{display:flex;gap:6px;border-bottom:1px solid var(--line);padding:5px 0}#files a{flex:1;cursor:pointer;word-break:break-all}[hidden]{display:none!important}
+</style>
+<h1 id="title">Minecraft Panel</h1>
+<section><h2>Overview</h2><div id="ov"></div></section>
+<section id="empty" hidden><button onclick="openForm()">Create server</button></section>
+<section id="form" hidden><h2>Server settings</h2>
+<label>Name<input id="name" value="My Server"></label>
+<label>Software<select id="type" onchange="loadVersions()"><option value="paper">Paper (plugins)</option><option value="vanilla">Vanilla</option></select></label>
+<label>Version<select id="version"></select></label>
+<label>Port<input id="port" type="number" value="25565"></label>
+<label>RAM (MB)<input id="ram" type="number" value="2048"></label>
+<label>CPU % (100 = 1 core)<input id="cpu" type="number" value="100"></label>
+<label>Storage (GB)<input id="disk" type="number" value="10"></label>
+<label>Max players<input id="players" type="number" value="20"></label>
+<label class="row" id="eulaRow"><span><input type="checkbox" id="eula"> I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" style="color:var(--grass)">Minecraft EULA</a></span></label>
+<div class="row"><button onclick="saveServer()">Save server</button><button onclick="editing=false;tick()">Cancel</button></div></section>
+<main id="panel" hidden>
+<section><h2 id="info"></h2><div class="row"><button onclick="power('start')">Start</button><button onclick="power('stop')">Stop</button><button onclick="power('restart')">Restart</button><button onclick="power('kill')">Kill</button><button onclick="openForm()">Settings</button><button onclick="del()">Delete server</button></div></section>
+<section><h2>Console</h2><pre id="log"></pre><form class="row" onsubmit="send(event)"><input id="cmd" placeholder="Command, e.g. op Steve" style="flex:1"><button>Send</button></form></section>
+<section><h2>Files</h2><div class="row"><button onclick="up()">Up</button><button onclick="mkdir()">New folder</button><button onclick="upload.click()">Upload</button><button onclick="edit('server.properties')">server.properties</button><input type="file" id="upload" multiple hidden onchange="uploadFiles()"></div><p id="cwd"></p><div id="files"></div>
+<div id="editor" hidden><h2 id="ename"></h2><textarea id="text"></textarea><div class="row"><button onclick="saveFile()">Save file</button><button onclick="editor.hidden=true">Close</button></div></div></section></main>
+<script>
+const $=id=>document.getElementById(id);let cfg=null,since=0,editing=false,dir='',file='';
+const q=p=>encodeURIComponent(p),join=n=>dir?dir+'/'+n:n;
+async function api(u,o={}){const r=await fetch('/api/'+u,{...o,headers:{'x-panel':'1'}});if(!r.ok)throw Error((await r.json()).error);return r}
+const run=async f=>{try{await f()}catch(e){alert(e.message)}};
+const gb=b=>(b/1073741824).toFixed(1)+' GB';
+const meter=(n,p,t)=>`<div>${n}: ${t}<div class="bar"><i style="width:${Math.min(100,p||0)}%"></i></div></div>`;
+async function tick(){
+  const d=await(await api('status?since='+since)).json(),s=d.sys,first=!cfg&&d.cfg;cfg=d.cfg;
+  $('ov').innerHTML=meter('CPU',s.cpu,`${s.cpu.toFixed(1)}% of ${+s.cores.toFixed(2)} cores`)+meter('RAM',s.ramUsed/s.ramTotal*100,`${gb(s.ramUsed)} used of ${gb(s.ramTotal)}`)+meter('Storage',s.diskUsed/s.diskTotal*100,`${gb(s.diskUsed)} used of ${gb(s.diskTotal)}`);
+  $('empty').hidden=!!cfg||editing;$('form').hidden=!editing;$('panel').hidden=!cfg||editing;
+  if(cfg){$('title').textContent=cfg.name;$('info').textContent=`${d.state}. Port ${cfg.port}, ${cfg.type} ${cfg.installed||cfg.version}, server files ${gb(d.used)} of ${cfg.disk} GB`}else $('title').textContent='Minecraft Panel';
+  if(d.logs.length){const l=$('log'),end=l.scrollHeight-l.scrollTop-l.clientHeight<40;l.append(d.logs.map(x=>x[1]).join('\n')+'\n');since=d.logs.at(-1)[0];if(end)l.scrollTop=l.scrollHeight}
+  if(first)list();
+}
+async function loadVersions(){const s=$('version');s.innerHTML='<option value="latest">Latest (auto update)</option>';
+  try{for(const v of await(await api('versions?type='+$('type').value)).json())s.add(new Option(v,v))}catch(e){alert('Version list failed: '+e.message)}}
+async function openForm(){editing=true;if(cfg)for(const k of ['name','type','port','ram','cpu','disk','players'])$(k).value=cfg[k];$('eulaRow').hidden=!!cfg;tick();await loadVersions();if(cfg)$('version').value=cfg.version}
+const saveServer=()=>run(async()=>{const b={eula:$('eula').checked};for(const k of ['name','type','version','port','ram','cpu','disk','players'])b[k]=$(k).value;await api('server',{method:'POST',body:JSON.stringify(b)});editing=false;await tick()});
+const power=a=>run(()=>api('power?a='+a,{method:'POST'}));
+const del=()=>confirm('Delete the server and all its files?')&&run(async()=>{await api('server',{method:'DELETE'});$('log').textContent='';dir='';tick()});
+function send(e){e.preventDefault();run(()=>api('command',{method:'POST',body:$('cmd').value}).then(()=>$('cmd').value=''))}
+const list=()=>run(async()=>{const items=await(await api('files?p='+q(dir))).json();$('cwd').textContent='/'+dir;$('files').textContent='';
+  for(const f of items){const row=document.createElement('div'),a=document.createElement('a'),p=join(f.name);a.textContent=(f.dir?'📁 ':'📄 ')+f.name;
+    a.onclick=()=>f.dir?(dir=p,list()):edit(p);row.append(a);
+    const btn=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;row.append(b)};
+    if(f.name.endsWith('.zip'))btn('Unzip',()=>run(async()=>{await api('unzip?p='+q(p),{method:'POST'});list()}));
+    if(!f.dir)btn('Download',()=>location='/api/file?p='+q(p));
+    btn('Delete',()=>confirm('Delete '+f.name+'?')&&run(async()=>{await api('file?p='+q(p),{method:'DELETE'});list()}));
+    $('files').append(row)}});
+function up(){dir=dir.split('/').slice(0,-1).join('/');list()}
+function mkdir(){const n=prompt('Folder name');if(n)run(async()=>{await api('mkdir?p='+q(join(n)),{method:'POST'});list()})}
+const uploadFiles=()=>run(async()=>{for(const f of $('upload').files)await api('file?p='+q(join(f.name)),{method:'PUT',body:f});$('upload').value='';list()});
+const edit=p=>run(async()=>{if(/\.(jar|zip|dat|mca|gz|png)$/i.test(p))return alert('This file cannot be edited. Use Download.');$('text').value=await(await api('file?p='+q(p))).text();file=p;$('ename').textContent=p;$('editor').hidden=false});
+const saveFile=()=>run(async()=>{await api('file?p='+q(file),{method:'PUT',body:$('text').value});alert('File saved. Restart the server to apply.')});
+(function loop(){tick().catch(()=>{}).finally(()=>setTimeout(loop,2000))})();
+</script>
