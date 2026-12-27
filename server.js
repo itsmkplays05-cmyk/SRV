@@ -5,7 +5,8 @@ const DATA=path.resolve(process.env.DATA_DIR||'data'),MC=path.join(DATA,'server'
 fs.mkdirSync(MC,{recursive:true});
 let cfg=null;try{cfg=JSON.parse(fs.readFileSync(CFG))}catch{}
 let proc=null,limiter=null,state='offline',logs=[],seq=0,used=0;
-const log=t=>{for(const l of String(t).split(/\r?\n/))if(l){logs.push([++seq,l]);if(logs.length>600)logs.shift()}};
+const online=new Set();let playit=null,claim='',tunnel=[];
+const log=t=>{for(const l of String(t).split(/\r?\n/))if(l){const j=l.match(/: (\.?\w{1,16}) (joined|left) the game$/);if(j)j[2]==='joined'?online.add(j[1]):online.delete(j[1]);logs.push([++seq,l]);if(logs.length>600)logs.shift()}};
 const save=()=>fs.writeFileSync(CFG,JSON.stringify(cfg,null,1));
 const UA={'User-Agent':'mc-panel/1.0 (self-hosted)'};
 async function get(u){const r=await fetch(u,{headers:UA});if(!r.ok)throw Error(r.status+' '+u);return r}
@@ -71,7 +72,7 @@ async function start(){
     proc.stdout.on('data',d=>{log(d);if(/Done \(.*\)!/.test(d))state='online'});
     proc.stderr.on('data',log);
     proc.stdin.on('error',()=>{});
-    const end=m=>{log(m);proc=null;state='offline';limiter?.kill();limiter=null};
+    const end=m=>{log(m);proc=null;online.clear();state='offline';limiter?.kill();limiter=null};
     proc.on('error',e=>end('[panel] Java failed: '+e.message));
     proc.on('exit',c=>end('[panel] Server stopped (code '+c+')'));
     limiter=spawn('cpulimit',['-l',String(cfg.cpu),'-i','-p',String(proc.pid)],{stdio:'ignore'});
@@ -109,11 +110,45 @@ function clean(b){
   return{name:String(b.name||'My Server').slice(0,40),type:b.type==='vanilla'?'vanilla':'paper',version:String(b.version||'latest'),
     port:n(b.port,1024,65535),players:n(b.players,1,1000),ram:n(b.ram,512,1048576),cpu:n(b.cpu,10,12800),disk:n(b.disk,1,100000)};
 }
+const run=(c,a)=>new Promise((ok,no)=>require('child_process').execFile(c,a,e=>e?no(e):ok()));
+const MR='https://api.modrinth.com/v2';
+async function plugin(id,done=new Set()){
+  if(done.has(id))return;done.add(id);
+  const qs='loaders='+encodeURIComponent('["paper","spigot","bukkit"]')+(cfg.installed?'&game_versions='+encodeURIComponent(JSON.stringify([cfg.installed])):'');
+  const v=(await json(`${MR}/project/${encodeURIComponent(id)}/version?${qs}`))[0];
+  if(!v)throw Error('No build of this plugin for '+(cfg.installed||'this server'));
+  const f=v.files.find(x=>x.primary)||v.files[0];
+  fs.mkdirSync(path.join(MC,'plugins'),{recursive:true});
+  await dl(f.url,path.join(MC,'plugins',path.basename(f.filename)));log('[panel] Plugin installed: '+f.filename);
+  for(const d of v.dependencies)if(d.dependency_type==='required'&&d.project_id)await plugin(d.project_id,done);
+}
+async function backup(name){
+  if(state!=='offline')throw Error('Stop the server first');
+  const dir=path.join(MC,'backups');fs.mkdirSync(dir,{recursive:true});
+  state='busy';
+  try{
+    const items=fs.readdirSync(MC).filter(n=>n.startsWith('world')||n==='plugins');
+    if(name){const file=path.join(dir,path.basename(name));await run('tar',['-tzf',file]);for(const n of items)fs.rmSync(path.join(MC,n),{recursive:true,force:true});await run('tar',['-xzf',file,'-C',MC])}
+    else{if(full())throw Error('Storage limit full');if(!items.length)throw Error('Nothing to back up yet. Start the server once.');
+      await run('tar',['-czf',path.join(dir,new Date().toISOString().replace(/[:.]/g,'-')+'.tar.gz'),'-C',MC,...items])}
+  }finally{state='offline';used=dirSize(MC)}
+}
+async function tunnelToggle(){
+  if(playit){playit.kill();return}
+  const bin=path.join(DATA,'playit');
+  if(!fs.existsSync(bin)){await dl('https://github.com/playit-cloud/playit-agent/releases/download/v0.15.26/playit-linux-'+(os.arch()==='arm64'?'aarch64':'amd64'),bin);fs.chmodSync(bin,0o755)}
+  if(playit)return;
+  claim='';tunnel=[];
+  const p=playit=spawn(bin,['-s','--secret_path',path.join(DATA,'playit.toml')]);
+  const read=d=>{const t=String(d).replace(/\x1b\[[0-9;]*m/g,'');const m=t.match(/https:\/\/playit\.gg\/claim\/\w+/);if(m)claim=m[0];tunnel.push(...t.split('\n').filter(Boolean));tunnel=tunnel.slice(-15)};
+  p.stdout.on('data',read);p.stderr.on('data',read);
+  p.on('error',e=>{tunnel.push(e.message);playit=null});p.on('exit',()=>{playit=null;claim=''});
+}
 async function api(req,res,url){
   const q=url.searchParams,r=url.pathname.slice(5),m=req.method;
   const send=(d,c=200)=>{res.writeHead(c,{'Content-Type':'application/json'});res.end(JSON.stringify(d))};
   if(m!=='GET'&&req.headers['x-panel']!=='1')return send({error:'Forbidden'},403);
-  if(r==='status')return send({cfg,state,sys,used,logs:logs.filter(l=>l[0]>+q.get('since'))});
+  if(r==='status')return send({cfg,state,sys,used,players:[...online],tunnel:{on:!!playit,claim,log:tunnel},logs:logs.filter(l=>l[0]>+q.get('since'))});
   if(r==='versions')return send(await versions(q.get('type')));
   if(r==='server'&&m==='POST'){
     const b=JSON.parse(await body(req));
@@ -127,6 +162,9 @@ async function api(req,res,url){
     fs.rmSync(MC,{recursive:true,force:true});fs.mkdirSync(MC);fs.rmSync(CFG);cfg=null;logs=[];used=0;return send({ok:1})}
   if(r==='power'){power(q.get('a'));return send({ok:1})}
   if(r==='command'){cmd(await body(req));return send({ok:1})}
+  if(r==='playit'){await tunnelToggle();return send({ok:1})}
+  if(r==='plugin'){if(cfg.type!=='paper')throw Error('Plugins need Paper');await plugin(q.get('id'));used=dirSize(MC);return send({ok:1})}
+  if(r==='backup'){await backup(q.get('name'));return send({ok:1})}
   const f=safe(q.get('p'));
   if(r==='files')return send(fs.readdirSync(f,{withFileTypes:true}).map(e=>({name:e.name,dir:e.isDirectory(),size:e.isDirectory()?0:fs.statSync(path.join(f,e.name)).size})).sort((a,b)=>b.dir-a.dir||a.name.localeCompare(b.name)));
   if(r==='file'&&m==='GET'){if(!fs.statSync(f).isFile())throw Error('Not a file');

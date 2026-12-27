@@ -5,6 +5,9 @@
 - Bina Docker (Linux, Node 20+): `npm start`
 - Phir browser me `http://SERVER-IP:3000` kholo.
 
+## Features
+Console, files, Modrinth plugin installer, players, game settings, backups, playit tunnel.
+
 ## Zaroori baatein
 - Hosting me Minecraft port (TCP) khulna chahiye. Vercel, Netlify jaisi web hosting par ye nahi chalega.
 - `/data` par permanent volume lagao, warna redeploy par world delete ho jayega.

@@ -1,14 +1,16 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Minecraft Panel</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Mono&family=IBM+Plex+Sans&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#18211b;--card:#222e26;--line:#3a4a3e;--fg:#eef3e8;--grass:#7ac74f;--dirt:#b9855a}
-*{box-sizing:border-box}body{margin:0 auto;max-width:860px;padding:16px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
-section{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--grass);padding:14px;margin:12px 0}
-h1,h2{margin:0 0 10px}h2{font-size:17px}
-button,input,select,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);padding:9px 12px;max-width:100%}
-button{cursor:pointer;border-bottom:3px solid var(--dirt)}label{display:grid;gap:4px;margin:8px 0}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bar{height:10px;background:var(--bg);margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--grass)}
-pre{height:300px;overflow:auto;background:#000;padding:8px;font-size:12px;white-space:pre-wrap;word-break:break-all}
-textarea{width:100%;height:260px;font-family:monospace}#files div{display:flex;gap:6px;border-bottom:1px solid var(--line);padding:5px 0}#files a{flex:1;cursor:pointer;word-break:break-all}[hidden]{display:none!important}
+:root{color-scheme:dark;--bg:#030305;--card:#0a0a0d;--line:#ffffff1a;--fg:#fff;--grass:#fff}
+*{box-sizing:border-box}body{margin:0 auto;max-width:900px;padding:16px;background:var(--bg);color:var(--fg);font:14px 'IBM Plex Sans',system-ui,sans-serif}
+h1,h2{font-family:'Chakra Petch',system-ui,sans-serif;margin:0 0 10px}h2{font-size:17px}a{color:var(--fg)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+button,input,select,textarea{font:inherit;color:var(--fg);background:#ffffff0d;border:1px solid var(--line);border-radius:6px;padding:9px 12px;max-width:100%}
+select option{background:#0a0a0d}button{cursor:pointer}button:hover,button.on{background:#fff;color:#000}label{display:grid;gap:4px;margin:8px 0}
+nav{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;background:var(--bg);padding:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.bar{height:8px;background:#ffffff14;border-radius:4px;margin:4px 0 10px}.bar i{display:block;height:100%;background:#fff;border-radius:4px}
+pre{height:320px;overflow:auto;background:#000;border-radius:6px;padding:8px;font:12px 'IBM Plex Mono',monospace;white-space:pre-wrap;word-break:break-all}
+textarea{width:100%;height:260px;font-family:monospace}.item,#files div{display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}.item span,#files a{flex:1;cursor:pointer;word-break:break-all}[hidden]{display:none!important}
 </style>
 <h1 id="title">Minecraft Panel</h1>
 <section><h2>Overview</h2><div id="ov"></div></section>
@@ -25,10 +27,18 @@ textarea{width:100%;height:260px;font-family:monospace}#files div{display:flex;g
 <label class="row" id="eulaRow"><span><input type="checkbox" id="eula"> I accept the <a href="https://aka.ms/MinecraftEULA" target="_blank" style="color:var(--grass)">Minecraft EULA</a></span></label>
 <div class="row"><button onclick="saveServer()">Save server</button><button onclick="editing=false;tick()">Cancel</button></div></section>
 <main id="panel" hidden>
-<section><h2 id="info"></h2><div class="row"><button onclick="power('start')">Start</button><button onclick="power('stop')">Stop</button><button onclick="power('restart')">Restart</button><button onclick="power('kill')">Kill</button><button onclick="openForm()">Settings</button><button onclick="del()">Delete server</button></div></section>
-<section><h2>Console</h2><pre id="log"></pre><form class="row" onsubmit="send(event)"><input id="cmd" placeholder="Command, e.g. op Steve" style="flex:1"><button>Send</button></form></section>
-<section><h2>Files</h2><div class="row"><button onclick="up()">Up</button><button onclick="mkdir()">New folder</button><button onclick="upload.click()">Upload</button><button onclick="edit('server.properties')">server.properties</button><input type="file" id="upload" multiple hidden onchange="uploadFiles()"></div><p id="cwd"></p><div id="files"></div>
-<div id="editor" hidden><h2 id="ename"></h2><textarea id="text"></textarea><div class="row"><button onclick="saveFile()">Save file</button><button onclick="editor.hidden=true">Close</button></div></div></section></main>
+<nav id="nav"></nav>
+<section data-tab="Console"><h2 id="info"></h2><div class="row"><button onclick="power('start')">Start</button><button onclick="power('stop')">Stop</button><button onclick="power('restart')">Restart</button><button onclick="power('kill')">Kill</button><button onclick="openForm()">Settings</button><button onclick="del()">Delete server</button></div></section>
+<section data-tab="Console"><h2>Console</h2><pre id="log"></pre><form class="row" onsubmit="send(event)"><input id="cmd" placeholder="Command, e.g. op Steve" style="flex:1"><button>Send</button></form></section>
+<section data-tab="Files"><h2>Files</h2><div class="row"><button onclick="up()">Up</button><button onclick="mkdir()">New folder</button><button onclick="upload.click()">Upload</button><button onclick="edit('server.properties')">server.properties</button><input type="file" id="upload" multiple hidden onchange="uploadFiles()"></div><p id="cwd"></p><div id="files"></div>
+<div id="editor" hidden><h2 id="ename"></h2><textarea id="text"></textarea><div class="row"><button onclick="saveFile()">Save file</button><button onclick="editor.hidden=true">Close</button></div></div></section><section data-tab="Plugins"><h2>Plugin installer</h2><p>Paper only. Restart the server after installing.</p>
+<form class="row" onsubmit="event.preventDefault();search($('pq').value)"><input id="pq" placeholder="Search Modrinth" style="flex:1"><button>Search</button></form>
+<p class="row" id="quick"></p><div id="results"></div><h2>Installed</h2><div id="installed"></div></section>
+<section data-tab="Players"><h2>Players online</h2><div id="players_"></div>
+<div class="row"><input id="pname" placeholder="Player name"><select id="pact"><option>op</option><option>deop</option><option>whitelist add</option><option>whitelist remove</option><option>kick</option><option>ban</option><option>pardon</option><option>gamemode creative</option><option>gamemode survival</option></select><button onclick="act($('pname').value)">Run</button></div></section>
+<section data-tab="Settings"><h2>Game settings</h2><p>Restart the server to apply.</p><div id="props"></div><button onclick="saveProps()">Save game settings</button></section>
+<section data-tab="Backups"><h2>Backups</h2><p>World and plugins. Stop the server first.</p><button onclick="doBackup()">Create backup</button><div id="backups"></div></section>
+<section data-tab="Tunnel"><h2>Playit tunnel</h2><p>Gives friends a public address. Start it, open the claim link, then add a Minecraft Java tunnel on playit.gg.</p><button id="tbtn" onclick="run(()=>api('playit',{method:'POST'}))">Start tunnel</button><p><a id="claim" target="_blank"></a></p><pre id="tlog"></pre></section></main>
 <script>
 const $=id=>document.getElementById(id);let cfg=null,since=0,editing=false,dir='',file='';
 const q=p=>encodeURIComponent(p),join=n=>dir?dir+'/'+n:n;
@@ -42,7 +52,7 @@ async function tick(){
   $('empty').hidden=!!cfg||editing;$('form').hidden=!editing;$('panel').hidden=!cfg||editing;
   if(cfg){$('title').textContent=cfg.name;$('info').textContent=`${d.state}. Port ${cfg.port}, ${cfg.type} ${cfg.installed||cfg.version}, server files ${gb(d.used)} of ${cfg.disk} GB`}else $('title').textContent='Minecraft Panel';
   if(d.logs.length){const l=$('log'),end=l.scrollHeight-l.scrollTop-l.clientHeight<40;l.append(d.logs.map(x=>x[1]).join('\n')+'\n');since=d.logs.at(-1)[0];if(end)l.scrollTop=l.scrollHeight}
-  if(first)list();
+  extras(d);if(first)list();
 }
 async function loadVersions(){const s=$('version');s.innerHTML='<option value="latest">Latest (auto update)</option>';
   try{for(const v of await(await api('versions?type='+$('type').value)).json())s.add(new Option(v,v))}catch(e){alert('Version list failed: '+e.message)}}
@@ -64,5 +74,29 @@ function mkdir(){const n=prompt('Folder name');if(n)run(async()=>{await api('mkd
 const uploadFiles=()=>run(async()=>{for(const f of $('upload').files)await api('file?p='+q(join(f.name)),{method:'PUT',body:f});$('upload').value='';list()});
 const edit=p=>run(async()=>{if(/\.(jar|zip|dat|mca|gz|png)$/i.test(p))return alert('This file cannot be edited. Use Download.');$('text').value=await(await api('file?p='+q(p))).text();file=p;$('ename').textContent=p;$('editor').hidden=false});
 const saveFile=()=>run(async()=>{await api('file?p='+q(file),{method:'PUT',body:$('text').value});alert('File saved. Restart the server to apply.')});
+const TABS=['Console','Files','Plugins','Players','Settings','Backups','Tunnel'];
+function item(box,text,...btns){const d=document.createElement('div'),s=document.createElement('span');d.className='item';s.textContent=text;d.append(s);for(const [t,fn] of btns){const b=document.createElement('button');b.textContent=t;b.onclick=fn;d.append(b)}$(box).append(d)}
+function tab(t){for(const s of document.querySelectorAll('[data-tab]'))s.hidden=s.dataset.tab!==t;for(const b of $('nav').children)b.classList.toggle('on',b.textContent===t);
+  if(t==='Files')list();if(t==='Plugins')installed();if(t==='Settings')loadProps();if(t==='Backups')backups()}
+for(const t of TABS){const b=document.createElement('button');b.textContent=t;b.onclick=()=>tab(t);$('nav').append(b)}tab('Console');
+for(const n of ['EssentialsX','LuckPerms','ViaVersion','Geyser','Floodgate','WorldEdit','SkinsRestorer']){const b=document.createElement('button');b.textContent=n;b.onclick=()=>search(n);$('quick').append(b)}
+const search=t=>run(async()=>{const f=encodeURIComponent('[["categories:paper","categories:spigot","categories:bukkit"]]');
+  const d=await(await fetch(`https://api.modrinth.com/v2/search?limit=15&query=${q(t)}&facets=${f}`)).json();$('results').textContent='';
+  for(const p of d.hits)item('results',`${p.title}: ${p.description}`,['Install',e=>run(async()=>{const b=e.target;b.textContent='Installing';try{await api('plugin?id='+p.project_id,{method:'POST'});b.textContent='Installed';installed()}catch(x){b.textContent='Install';throw x}})])});
+async function files(p){try{return await(await api('files?p='+p)).json()}catch{return[]}}
+async function fill(box,folder,extra){const l=await files(folder);$(box).textContent='';for(const f of l)if(!f.dir){const p=folder+'/'+f.name;item(box,f.name,...extra(f),['Delete',()=>confirm('Delete '+f.name+'?')&&run(async()=>{await api('file?p='+q(p),{method:'DELETE'});fill(box,folder,extra)})])}}
+const installed=()=>fill('installed','plugins',()=>[]);
+const backups=()=>fill('backups','backups',f=>[['Restore',()=>confirm('Replace the current world with this backup?')&&run(async()=>{await api('backup?name='+q(f.name),{method:'POST'});alert('Restored')})],['Download',()=>location='/api/file?p='+q('backups/'+f.name)]]);
+const doBackup=()=>run(async()=>{await api('backup',{method:'POST'});backups()});
+const act=n=>/^\.?\w{1,16}$/.test(n)?run(()=>api('command',{method:'POST',body:$('pact').value.replace(/$/,' '+n)})):alert('Enter a valid player name');
+const PROPS={motd:'A Minecraft Server',gamemode:['survival','creative','adventure','spectator'],difficulty:['easy','peaceful','normal','hard'],'online-mode':['true','false'],'white-list':['false','true'],pvp:['true','false'],hardcore:['false','true'],'allow-flight':['false','true'],'view-distance':'10','simulation-distance':'10','spawn-protection':'16','level-seed':''};
+const readProps=async()=>{try{return await(await api('file?p=server.properties')).text()}catch{return ''}};
+async function loadProps(){const t=await readProps();$('props').textContent='';for(const [k,d] of Object.entries(PROPS)){const l=document.createElement('label'),arr=Array.isArray(d),el=document.createElement(arr?'select':'input');if(arr)d.forEach(v=>el.add(new Option(v)));
+  const m=t.match(new RegExp('^'+k+'=(.*)$','m'));el.value=m?m[1]:arr?d[0]:d;el.name=k;l.append(k,el);$('props').append(l)}}
+const saveProps=()=>run(async()=>{let t=await readProps();for(const el of $('props').querySelectorAll('[name]')){const re=new RegExp('^'+el.name+'=.*$','m'),line=el.name+'='+el.value.replace(/[\r\n]/g,' ');t=re.test(t)?t.replace(re,()=>line):t+'\n'+line}
+  await api('file?p=server.properties',{method:'PUT',body:t});alert('Game settings saved')});
+let pkey='';
+function extras(d){const k=d.players.join();if(k!==pkey||!$('players_').textContent){pkey=k;$('players_').textContent='';for(const n of d.players)item('players_',n,['Op',()=>run(()=>api('command',{method:'POST',body:'op '+n}))],['Kick',()=>run(()=>api('command',{method:'POST',body:'kick '+n}))]);if(!d.players.length)$('players_').textContent='No one is online.'}
+  const t=d.tunnel;$('tbtn').textContent=t.on?'Stop tunnel':'Start tunnel';$('claim').textContent=$('claim').href=t.claim;if(!t.claim)$('claim').removeAttribute('href');$('tlog').textContent=t.log.join('\n')}
 (function loop(){tick().catch(()=>{}).finally(()=>setTimeout(loop,2000))})();
 </script>
